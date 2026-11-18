@@ -19,11 +19,31 @@ Hình từ webcam được xử lý trên máy. Ứng dụng không tải video 
 
 ## Yêu cầu
 
-- Windows và Python 3.12.
+- Windows. Bản `.exe` không cần cài Python; cài bằng pip hoặc chạy từ mã nguồn thì cần Python 3.12.
 - Webcam.
 - Loa là tùy chọn. Không có âm thanh thì chữ vẫn hiện trên màn hình.
 
 ## Cài đặt và chạy
+
+### Cách 1: bản `.exe` (không cần Python)
+
+1. Tải `AirMorse-windows.zip` ở mục **Releases** của [kho GitHub](https://github.com/RenoMSD/AirMorse_Contactless-Morse-Code-Virtual-Keyboard-via-Hand-Tracking/releases).
+2. Giải nén, mở thư mục `AirMorse` và bấm đúp `AirMorse.exe`.
+
+Windows có thể hiện cảnh báo SmartScreen vì tệp chưa được ký số: chọn **More info → Run anyway**.
+
+### Cách 2: cài bằng pip
+
+Cần Python 3.12:
+
+```powershell
+py -3.12 -m pip install git+https://github.com/RenoMSD/AirMorse_Contactless-Morse-Code-Virtual-Keyboard-via-Hand-Tracking.git
+airmorse
+```
+
+Lệnh `airmorse` mở ứng dụng. Gỡ cài đặt bằng `py -3.12 -m pip uninstall airmorse`.
+
+### Cách 3: chạy từ mã nguồn
 
 Mở PowerShell tại thư mục dự án:
 
@@ -37,7 +57,9 @@ python main.py
 
 Có thể chạy bằng `python -m airmorse`.
 
-Mô hình nằm ở `models/hand_landmarker.task`. Nếu tệp thiếu hoặc quá nhỏ, AirMorse tải lại lúc khởi động và cần Internet.
+Mô hình nằm ở `airmorse/models/hand_landmarker.task` và được đóng gói cùng ứng dụng. Nếu tệp thiếu hoặc quá nhỏ, AirMorse tải về thư mục người dùng lúc khởi động và cần Internet.
+
+Cài đặt được lưu trong `%APPDATA%\AirMorse\config.json`. Bản cũ lưu `config.json` cạnh mã nguồn; lần chạy đầu sẽ chép sang chỗ mới.
 
 ## Cách dùng
 
@@ -81,7 +103,7 @@ Các mục này nằm trong thẻ **Cài đặt & thiết lập** và được g
 - **Ghim lên trên**: giữ cửa sổ AirMorse phía trên các cửa sổ khác.
 - **Gửi phím vào cửa sổ khác**: gõ chữ đã giải mã, dấu cách, xuống dòng, Enter và xóa vào cửa sổ đang chọn.
 
-Camera mặc định là số `0`. Máy có nhiều camera thì sửa `camera_index` trong `config.json` rồi chạy lại.
+Camera mặc định là số `0`. Máy có nhiều camera thì sửa `camera_index` trong `%APPDATA%\AirMorse\config.json` rồi chạy lại.
 
 ## Bảng mã Morse
 
@@ -103,10 +125,20 @@ airmorse/
   output/    Âm báo và gửi phím
   ui/        Cửa sổ chính, bàn phím ảo và cửa sổ thu gọn
   vision/    Camera, MediaPipe, khung hình và khung xương
-models/      Mô hình hand landmarker
+  models/    Mô hình hand landmarker
+packaging/   Công thức PyInstaller và script build bản .exe
 tests/       Kiểm thử
 main.py      Điểm chạy
+pyproject.toml  Thông tin gói pip
 ```
+
+## Đóng gói
+
+- **Gói pip** (`.whl`): `py -3.12 -m pip install build`, rồi `py -3.12 -m build`. Kết quả nằm trong `dist/`.
+- **Bản `.exe`** trên máy Windows: `.\packaging\build_windows.ps1`. Script cài phụ thuộc, chạy kiểm thử, build bằng PyInstaller và tạo `dist\AirMorse-windows.zip` (vài trăm MB, vì chứa sẵn Python, MediaPipe, OpenCV và Qt).
+- **Tự động trên GitHub**: tạo tag dạng `v1.0.0` rồi push (`git tag v1.0.0`, `git push origin v1.0.0`). GitHub Actions build trên Windows và gắn `.zip` cùng `.whl` vào mục Releases. Cũng có thể chạy tay ở tab **Actions → Build Windows app**.
+
+Muốn phát hành bản mới thì tăng `__version__` trong `airmorse/__init__.py` trước khi tạo tag.
 
 ## Khi gặp lỗi
 
@@ -116,4 +148,4 @@ main.py      Điểm chạy
 - **Chat bị gửi nhầm khi muốn xuống dòng**: dùng `.-.-`, không chụm ngón trỏ với ngón giữa. Cử chỉ hai ngón là phím Enter.
 - **Không nghe tiếng**: kiểm tra loa. Chữ vẫn hiện khi không có âm thanh.
 - **Không gõ sang ứng dụng khác**: bật **Gửi phím vào cửa sổ khác** và chọn cửa sổ đích. Chỉ chữ đã giải mã, cách, xuống dòng, Enter và xóa được gửi.
-- **Không tải được mô hình**: kiểm tra `models/hand_landmarker.task`. Cần tải lại thì nối Internet và chạy lại.
+- **Không tải được mô hình**: kiểm tra `airmorse/models/hand_landmarker.task`. Cần tải lại thì nối Internet và chạy lại.

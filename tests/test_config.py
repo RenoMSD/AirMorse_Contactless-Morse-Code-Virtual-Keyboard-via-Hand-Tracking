@@ -48,3 +48,23 @@ def test_shared_settings_update():
     assert settings.snapshot()[0] == 0.25
     settings.set_tau_pinch(5)
     assert settings.snapshot()[0] == TAU_PINCH_MAX
+
+
+def test_config_lives_in_the_user_folder(tmp_path, monkeypatch):
+    import airmorse.config as config
+
+    monkeypatch.setattr(config, "user_data_dir", lambda: tmp_path / "user")
+    monkeypatch.setattr(config, "project_root", lambda: tmp_path / "src")
+    assert config.config_path() == tmp_path / "user" / "config.json"
+
+
+def test_legacy_config_is_copied_once(tmp_path, monkeypatch):
+    import airmorse.config as config
+
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "config.json").write_text('{"tau_commit": 1.2}', encoding="utf-8")
+    monkeypatch.setattr(config, "user_data_dir", lambda: tmp_path / "user")
+    monkeypatch.setattr(config, "project_root", lambda: tmp_path / "src")
+    path = config.config_path()
+    assert path == tmp_path / "user" / "config.json"
+    assert load_config(path).tau_commit == 1.2

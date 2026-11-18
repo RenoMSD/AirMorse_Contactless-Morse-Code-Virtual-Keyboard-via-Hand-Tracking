@@ -3,17 +3,22 @@
 import urllib.request
 from pathlib import Path
 
-from airmorse.paths import project_root
+from airmorse.paths import package_root, user_data_dir
 
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/"
     "hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
 )
 MIN_MODEL_BYTES = 100_000
+MODEL_NAME = "hand_landmarker.task"
 
 
 def model_path() -> Path:
-    return project_root() / "models" / "hand_landmarker.task"
+    """The model shipped in the package, or a per-user copy downloaded when it is missing."""
+    bundled = package_root() / "models" / MODEL_NAME
+    if bundled.is_file() and bundled.stat().st_size > MIN_MODEL_BYTES:
+        return bundled
+    return user_data_dir() / "models" / MODEL_NAME
 
 
 def ensure_model(path: Path, timeout: float = 60.0) -> Path:

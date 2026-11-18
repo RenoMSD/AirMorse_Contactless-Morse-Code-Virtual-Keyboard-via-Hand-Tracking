@@ -14,11 +14,20 @@ from airmorse.gesture.pinch import (
     TAU_PINCH_MAX,
     TAU_PINCH_MIN,
 )
-from airmorse.paths import project_root
+from airmorse.paths import project_root, user_data_dir
 
 
 def config_path() -> Path:
-    return project_root() / "config.json"
+    path = user_data_dir() / "config.json"
+    legacy = project_root() / "config.json"
+    if not path.exists() and legacy.is_file():
+        # Older versions kept settings beside the source tree.
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(legacy.read_bytes())
+        except OSError:
+            return legacy
+    return path
 
 
 def _finite_float(value, low: float, high: float, default: float) -> float:
