@@ -131,10 +131,14 @@ def test_dashboard_and_mini_mode_switching_and_overlay(app, tmp_path):
     window._ingest_finger(INDEX_TIP, 1.2)
     window._refresh_overlay(1.5)
 
-    assert "· — ·" in window.overlay_signal_label.text()
+    assert "•  –  •" in window.overlay_signal_label.text()
     assert "(Ký tự: R)" in window.overlay_signal_label.text()
-    assert "· — ·" in window.mini_widget.signal_label.text()
+    assert "•  –  •" in window.mini_widget.signal_label.text()
     assert "[R]" in window.mini_widget.signal_label.text()
+    assert window.overlay_glyphs.sequence == ".-."
+    assert window.mini_widget.signal_glyphs.sequence == ".-."
+    assert window.morse_chart.active_char == "R"
+    assert window.mini_widget.morse_chart.active_char == "R"
     assert window.commit_bar.ratio > 0.0
     assert window.mini_widget.commit_bar.ratio > 0.0
 
@@ -146,3 +150,54 @@ def test_dashboard_and_mini_mode_switching_and_overlay(app, tmp_path):
     window.close()
     window.deleteLater()
     app.processEvents()
+
+
+def test_telex_toggle_sync_and_typing_in_window(app, tmp_path):
+    from airmorse.gesture.morse import CHAR_TO_MORSE
+    from airmorse.gesture.pinch import INDEX_TIP, MIDDLE_TIP
+    from airmorse.ui.main_window import MainWindow
+
+    window = MainWindow(start_camera=False, config_file=tmp_path / "config.json")
+    window.show()
+    assert window.telex_box.isChecked() is False
+    assert window.engine.telex is False
+    assert window.mini_widget.telex_btn.text() == "EN"
+    assert window.telex_guide.isVisible() is False
+
+    # Enable Telex via Mini Widget button -> syncs everywhere
+    window.mini_widget.telex_btn.click()
+    assert window.telex_box.isChecked() is True
+    assert window.engine.telex is True
+    assert window.telex_badge_btn.text() == "VN: Telex"
+    assert window.mini_widget.telex_btn.text() == "VN"
+    assert window.telex_guide.isVisible() is True
+
+    # Type lowercase 'tieengs' via Morse -> 'tiếng'
+    window.case_box.setChecked(False)
+    window.capture_box.setChecked(True)
+    clock = 0.0
+    for ch in "tieengs":
+        for sym in CHAR_TO_MORSE[ch.upper()]:
+            window._ingest_finger(INDEX_TIP if sym == "." else MIDDLE_TIP, clock)
+            clock += 0.05
+        clock += window.engine.tau_commit + 0.05
+        window._dispatch(window.engine.poll(clock))
+
+    assert window.engine.preview == "tiếng"
+    assert window.preview.text() == "tiếng"
+    assert "tiếng" in window.mini_widget.text_label.text()
+    assert window.keyboard._active == "S"
+
+    window.close()
+    window.deleteLater()
+    app.processEvents()
+
+
+def test_morse_glyph_strip_width_grows_with_symbols(app):
+    from airmorse.ui.morse_widgets import MorseGlyphStrip
+
+    short = MorseGlyphStrip(".")
+    long = MorseGlyphStrip("-----")
+    assert long.content_width() > short.content_width() * 4
+    assert len(short.sequence) == 1
+    assert len(long.sequence) == 5

@@ -4,8 +4,11 @@ import logging
 from collections.abc import Callable
 
 from airmorse.gesture.morse import DECODED_CHARS, MorseEvent
+from airmorse.gesture.telex import TELEX_TYPEABLE_CHARS
 
 logger = logging.getLogger(__name__)
+
+_MAX_REPLACE_LEN = 16
 
 
 def _typeable(value: str) -> str | None:
@@ -18,6 +21,15 @@ def _typeable(value: str) -> str | None:
     if upper.isalpha():
         return value if value in (upper, upper.lower()) else None
     return upper
+
+
+def _typeable_telex(value: str) -> str | None:
+    """Validate a Telex replacement string (Vietnamese letters and ASCII alphanumerics)."""
+    if len(value) > _MAX_REPLACE_LEN:
+        return None
+    if not all(ch in TELEX_TYPEABLE_CHARS for ch in value):
+        return None
+    return value
 
 
 class PynputBackend:
@@ -78,6 +90,18 @@ class KeyInjector:
                 if text is None:
                     return False
                 self._backend().type_text(text)
+                return True
+            if event.kind == "replace":
+                if not (0 <= event.delete_count <= _MAX_REPLACE_LEN):
+                    return False
+                text = _typeable_telex(event.value)
+                if text is None or (event.delete_count == 0 and not text):
+                    return False
+                backend = self._backend()
+                for _ in range(event.delete_count):
+                    backend.tap_backspace()
+                if text:
+                    backend.type_text(text)
                 return True
             if event.kind == "space":
                 self._backend().tap_space()

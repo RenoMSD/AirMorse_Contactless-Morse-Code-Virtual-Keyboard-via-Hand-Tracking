@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QFont, QGuiApplication, QImage, QKeySequence, QPixmap, QShortcut
+from PyQt6.QtGui import QGuiApplication, QImage, QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -28,7 +28,6 @@ from PyQt6.QtWidgets import (
 
 from airmorse.config import AppConfig, SharedSettings, config_path, load_config, save_config
 from airmorse.gesture.morse import (
-    CHAR_TO_MORSE,
     NEWLINE_CODE,
     TAU_COMMIT_MAX,
     TAU_COMMIT_MIN,
@@ -50,7 +49,8 @@ from airmorse.gesture.thumb import THUMB_DOWN, THUMB_UP
 from airmorse.output.audio import AudioFeedback
 from airmorse.output.injector import KeyInjector
 from airmorse.ui.keyboard import KeyboardHud
-from airmorse.ui.mini_widget import (
+from airmorse.ui.mini_widget import CommitDelayBar, MiniWidget
+from airmorse.ui.morse_widgets import (
     COLOR_BG,
     COLOR_BORDER,
     COLOR_CARD,
@@ -60,8 +60,8 @@ from airmorse.ui.mini_widget import (
     COLOR_ENTER,
     COLOR_MUTED,
     COLOR_TEXT,
-    CommitDelayBar,
-    MiniWidget,
+    MorseChartWidget,
+    MorseGlyphStrip,
 )
 from airmorse.vision.camera import CameraWorker
 from airmorse.vision.model_asset import model_path
@@ -70,12 +70,16 @@ logger = logging.getLogger(__name__)
 
 HINT_OFF = (
     "Ngón trỏ–cái: chấm. Ngón giữa–cái: gạch. Ngón áp út–cái: cách. Ngón út–cái: xóa. "
-    "Ngón trỏ và ngón giữa cùng lúc: Enter (gửi). Chuỗi .-.- : xuống dòng. "
+    "Ngón trỏ và ngón giữa cùng lúc: Enter (gửi). Chuỗi • – • – : xuống dòng. "
     "Một chữ được gửi sau khi bạn dừng."
 )
 HINT_ON = (
     "Đang gửi phím. Hãy bấm vào Notepad hoặc trình duyệt để cửa sổ đó được chọn. "
     "AirMorse không gõ vào chính nó."
+)
+HINT_ON_TELEX = (
+    "Đang gửi phím (Telex). Hãy chọn cửa sổ đích; nên chuyển UniKey/EVKey sang (E) "
+    "hoặc tắt để tránh trùng dấu."
 )
 AUDIO_OFF = "Tắt âm thanh. Cử chỉ vẫn được giải mã trên màn hình."
 HINT_PAUSED = "Đang tạm dừng. Giơ ngón cái lên (👍 Like) để bật ghi nhận chữ."
@@ -167,6 +171,11 @@ QFrame#cameraOverlay {{
     border: 1px solid {COLOR_BORDER};
     border-radius: 6px;
 }}
+QFrame#telexGuide {{
+    background: rgba(0, 229, 255, 0.06);
+    border: 1px solid rgba(0, 229, 255, 0.25);
+    border-radius: 6px;
+}}
 QPushButton#miniModeBtn, QPushButton#copyBtn {{
     background: {COLOR_BG};
     color: {COLOR_TEXT};
@@ -245,12 +254,12 @@ def _gesture_guide_card() -> QFrame:
     items = [
         ("[👍]", COLOR_DASH, "Like: Bật ghi nhận"),
         ("[👎]", COLOR_MUTED, "Dislike: Tắt ghi"),
-        ("[·]", COLOR_DOT, "Trỏ: Chấm (Dot)"),
-        ("[—]", COLOR_DASH, "Giữa: Gạch (Dash)"),
+        ("[•]", COLOR_DOT, "Trỏ: Chấm (Dot)"),
+        ("[–]", COLOR_DASH, "Giữa: Gạch (Dash)"),
         ("[↲]", COLOR_ENTER, "Trỏ+Giữa: Enter (gửi)"),
         ("[␣]", COLOR_ENTER, "Áp út: Dấu cách"),
         ("[⌫]", COLOR_DELETE, "Út: Xóa ký tự"),
-        ("[.-.-]", COLOR_ENTER, "Chuỗi AA: Xuống dòng"),
+        ("[• – • –]", COLOR_ENTER, "Chuỗi AA: Xuống dòng"),
     ]
     for idx, (badge, color, desc) in enumerate(items):
         r = idx // 2
@@ -264,35 +273,6 @@ def _gesture_guide_card() -> QFrame:
 
     layout.addLayout(grid)
     return card
-
-
-def _cheat_sheet(columns: int = 4) -> QWidget:
-    """4-column Morse code lookup grid (A-Z and 0-9) without vertical scrollbar."""
-    sheet = QWidget()
-    grid = QGridLayout(sheet)
-    grid.setContentsMargins(0, 2, 0, 2)
-    grid.setHorizontalSpacing(12)
-    grid.setVerticalSpacing(3)
-
-    characters = [chr(code) for code in range(ord("A"), ord("Z") + 1)]
-    characters.extend(str(digit) for digit in range(10))
-    row_count = (len(characters) + columns - 1) // columns  # 9 rows for 36 items across 4 columns
-
-    font = QFont("Consolas", 10)
-    for index, character in enumerate(characters):
-        raw = CHAR_TO_MORSE[character]
-        pretty = "".join("·" if s == "." else "—" for s in raw)
-        label = QLabel(
-            f"<b style='color:{COLOR_TEXT}'>{character}</b> "
-            f"<span style='color:{COLOR_DOT}'>{pretty}</span>"
-        )
-        label.setFont(font)
-        label.setTextFormat(Qt.TextFormat.RichText)
-        label.setStyleSheet("background: transparent;")
-        grid.addWidget(label, index % row_count, index // row_count)
-
-    sheet.setStyleSheet("background: transparent;")
-    return sheet
 
 
 def _format_distances(distances: dict[int, float], highlight: int | None) -> str:
@@ -327,20 +307,26 @@ class MainWindow(QMainWindow):
         self._global_hotkey_listener = None
 
         self.setWindowTitle("AirMorse")
-        self.resize(1220, 800)
+        self.resize(1240, 820)
         self.setStyleSheet(STYLESHEET)
         if self._config.always_on_top:
             self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
 
-        self.engine = MorseEngine(self._config.tau_commit, uppercase=self._config.uppercase)
+        self.engine = MorseEngine(
+            self._config.tau_commit,
+            uppercase=self._config.uppercase,
+            telex=self._config.telex,
+        )
         self.settings = SharedSettings(self._config)
         self.injector = KeyInjector(is_blocked=self._window_is_foreground)
         self.injector.enabled = self._config.inject_keys
         self.audio = AudioFeedback()
 
         self.mini_widget = MiniWidget()
+        self.mini_widget.set_telex_state(self._config.telex)
         self.mini_widget.expand_requested.connect(self.exit_mini_mode)
         self.mini_widget.capture_toggled.connect(self._on_mini_capture_toggled)
+        self.mini_widget.telex_toggled.connect(self._on_mini_telex_toggled)
 
         self._build()
         self._setup_hotkeys(enable_os_listener=start_camera)
@@ -379,7 +365,7 @@ class MainWindow(QMainWindow):
         header_bar.setObjectName("headerBar")
         header_row = QHBoxLayout(header_bar)
         header_row.setContentsMargins(14, 8, 14, 8)
-        header_row.setSpacing(12)
+        header_row.setSpacing(10)
 
         title = QLabel("AirMorse")
         title.setObjectName("title")
@@ -387,6 +373,13 @@ class MainWindow(QMainWindow):
         sep.setObjectName("muted")
         subtitle = QLabel("Bàn phím Morse không chạm")
         subtitle.setObjectName("muted")
+
+        self.telex_badge_btn = QPushButton()
+        self.telex_badge_btn.setCheckable(True)
+        self.telex_badge_btn.setChecked(self._config.telex)
+        self.telex_badge_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.telex_badge_btn.setToolTip("Bật/Tắt bộ gõ tiếng Việt Telex")
+        self._style_telex_badge(self._config.telex)
 
         self.capture_box = QCheckBox("○ Ghi nhận: TẮT")
         self.capture_box.setChecked(False)
@@ -406,6 +399,7 @@ class MainWindow(QMainWindow):
         header_row.addWidget(sep)
         header_row.addWidget(subtitle)
         header_row.addStretch(1)
+        header_row.addWidget(self.telex_badge_btn)
         header_row.addWidget(self.capture_box)
         header_row.addWidget(self.fps_label)
         header_row.addWidget(self.mini_mode_btn)
@@ -444,6 +438,14 @@ class MainWindow(QMainWindow):
         overlay_top.setContentsMargins(0, 0, 0, 0)
         overlay_top.setSpacing(10)
 
+        self.overlay_glyphs = MorseGlyphStrip(
+            "",
+            dot_diameter=7.0,
+            dash_width=16.0,
+            dash_height=5.0,
+            gap=6.0,
+        )
+
         self.overlay_signal_label = QLabel("Tín hiệu: — | Đang chờ: 0.00s")
         self.overlay_signal_label.setObjectName("overlaySignal")
 
@@ -457,6 +459,7 @@ class MainWindow(QMainWindow):
         self.error_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
         overlay_top.addWidget(self.overlay_signal_label)
+        overlay_top.addWidget(self.overlay_glyphs)
         overlay_top.addStretch(1)
         overlay_top.addWidget(self.error_label)
 
@@ -510,28 +513,79 @@ class MainWindow(QMainWindow):
         self.legend_card = _gesture_guide_card()
         right_col.addWidget(self.legend_card)
 
-        # 2. BẢNG MÃ MORSE (Lưới 4 cột - Không cần thanh cuộn dọc)
+        # 2. BẢNG MÃ MORSE (Lưới 4 cột - Ký hiệu vẽ rõ ràng, không dính nhau)
         morse_card = QFrame()
         morse_card.setObjectName("card")
         morse_layout = QVBoxLayout(morse_card)
         morse_layout.setContentsMargins(12, 10, 12, 10)
-        morse_layout.setSpacing(4)
+        morse_layout.setSpacing(6)
 
         chart_header = QHBoxLayout()
+        chart_header.setSpacing(6)
         chart_title = QLabel("2. BẢNG MÃ MORSE (4 CỘT)")
         chart_title.setObjectName("sectionTitle")
-        newline_badge = QLabel(
-            f"<span style='color:{COLOR_MUTED}'>Xuống dòng:</span> "
-            f"<b style='color:{COLOR_ENTER}'>· — · —</b>"
+
+        newline_label = QLabel("Xuống dòng:")
+        newline_label.setStyleSheet(f"color: {COLOR_MUTED}; font-size: 11px;")
+        newline_glyphs = MorseGlyphStrip(
+            NEWLINE_CODE,
+            dot_diameter=4.8,
+            dash_width=10.0,
+            dash_height=3.6,
+            gap=4.0,
+            dot_color=COLOR_ENTER,
+            dash_color=COLOR_ENTER,
         )
-        newline_badge.setTextFormat(Qt.TextFormat.RichText)
-        newline_badge.setStyleSheet("font-family: Consolas, monospace; font-size: 11px;")
+
         chart_header.addWidget(chart_title)
         chart_header.addStretch(1)
-        chart_header.addWidget(newline_badge)
+        chart_header.addWidget(newline_label)
+        chart_header.addWidget(newline_glyphs)
+
+        self.morse_chart = MorseChartWidget(columns=4, compact=False)
+
+        # Color key legend for the Morse chart (Cyan dot vs Mint dash)
+        morse_key_row = QHBoxLayout()
+        morse_key_row.setContentsMargins(2, 0, 2, 0)
+        morse_key_row.setSpacing(10)
+        dot_sample = MorseGlyphStrip(".", dot_diameter=5.5, gap=4.0)
+        dot_caption = QLabel("Chấm (Trỏ)")
+        dot_caption.setStyleSheet(f"color: {COLOR_MUTED}; font-size: 11px;")
+        dash_sample = MorseGlyphStrip("-", dash_width=12.0, dash_height=4.2, gap=4.0)
+        dash_caption = QLabel("Gạch (Giữa)")
+        dash_caption.setStyleSheet(f"color: {COLOR_MUTED}; font-size: 11px;")
+        morse_key_row.addWidget(dot_sample)
+        morse_key_row.addWidget(dot_caption)
+        morse_key_row.addWidget(dash_sample)
+        morse_key_row.addWidget(dash_caption)
+        morse_key_row.addStretch(1)
+
+        # Compact Telex quick-reference strip (visible when Telex is ON)
+        self.telex_guide = QFrame()
+        self.telex_guide.setObjectName("telexGuide")
+        telex_guide_layout = QVBoxLayout(self.telex_guide)
+        telex_guide_layout.setContentsMargins(8, 5, 8, 5)
+        telex_guide_layout.setSpacing(2)
+        telex_line1 = QLabel(
+            f"<b style='color:{COLOR_DOT}'>Telex:</b> "
+            f"<span style='color:{COLOR_TEXT}'>aa→â &nbsp;aw→ă &nbsp;ee→ê &nbsp;oo→ô &nbsp;ow→ơ &nbsp;uw/w→ư &nbsp;dd→đ</span>"
+        )
+        telex_line1.setTextFormat(Qt.TextFormat.RichText)
+        telex_line1.setStyleSheet("font-family: Consolas, monospace; font-size: 11px;")
+        telex_line2 = QLabel(
+            f"<b style='color:{COLOR_DASH}'>Thanh:</b> "
+            f"<span style='color:{COLOR_MUTED}'>s(sắc) &nbsp;f(huyền) &nbsp;r(hỏi) &nbsp;x(ngã) &nbsp;j(nặng) &nbsp;z(xóa dấu)</span>"
+        )
+        telex_line2.setTextFormat(Qt.TextFormat.RichText)
+        telex_line2.setStyleSheet("font-family: Consolas, monospace; font-size: 11px;")
+        telex_guide_layout.addWidget(telex_line1)
+        telex_guide_layout.addWidget(telex_line2)
+        self.telex_guide.setVisible(self._config.telex)
 
         morse_layout.addLayout(chart_header)
-        morse_layout.addWidget(_cheat_sheet(columns=4), stretch=1)
+        morse_layout.addWidget(self.morse_chart, stretch=1)
+        morse_layout.addLayout(morse_key_row)
+        morse_layout.addWidget(self.telex_guide)
         right_col.addWidget(morse_card, stretch=1)
 
         # 3. CÀI ĐẶT & THIẾT LẬP (Thẻ Card)
@@ -560,22 +614,25 @@ class MainWindow(QMainWindow):
         settings_layout.addLayout(self._slider_row("Ngưỡng chụm:", self.pinch_slider, self.pinch_value))
         settings_layout.addLayout(self._slider_row("Thời gian chờ:", self.commit_slider, self.commit_value))
 
-        # Checkboxes row
+        # Balanced 2x2 Checkboxes Grid
         checks_grid = QGridLayout()
         checks_grid.setContentsMargins(0, 2, 0, 2)
         checks_grid.setHorizontalSpacing(12)
-        checks_grid.setVerticalSpacing(4)
+        checks_grid.setVerticalSpacing(5)
 
         self.case_box = QCheckBox("In hoa")
         self.case_box.setChecked(self._config.uppercase)
+        self.telex_box = QCheckBox("Gõ tiếng Việt (Telex)")
+        self.telex_box.setChecked(self._config.telex)
         self.top_box = QCheckBox("Ghim lên trên")
         self.top_box.setChecked(self._config.always_on_top)
         self.inject_box = QCheckBox("Gửi phím vào cửa sổ khác")
         self.inject_box.setChecked(self._config.inject_keys)
 
         checks_grid.addWidget(self.case_box, 0, 0)
-        checks_grid.addWidget(self.top_box, 0, 1)
-        checks_grid.addWidget(self.inject_box, 1, 0, 1, 2)
+        checks_grid.addWidget(self.telex_box, 0, 1)
+        checks_grid.addWidget(self.top_box, 1, 0)
+        checks_grid.addWidget(self.inject_box, 1, 1)
         settings_layout.addLayout(checks_grid)
 
         self.distance_label = QLabel("Không thấy tay")
@@ -605,6 +662,8 @@ class MainWindow(QMainWindow):
         self.commit_slider.sliderReleased.connect(self._save_config)
         self.capture_box.toggled.connect(self._on_capture)
         self.case_box.toggled.connect(self._on_case)
+        self.telex_box.toggled.connect(self._on_telex)
+        self.telex_badge_btn.toggled.connect(self._on_telex_badge_toggled)
         self.inject_box.toggled.connect(self._on_inject)
         self.top_box.toggled.connect(self._on_top)
 
@@ -621,6 +680,42 @@ class MainWindow(QMainWindow):
         row.addWidget(slider, stretch=1)
         row.addWidget(value)
         return row
+
+    def _style_telex_badge(self, enabled: bool) -> None:
+        if enabled:
+            self.telex_badge_btn.setText("VN: Telex")
+            self.telex_badge_btn.setStyleSheet(
+                f"""
+                QPushButton {{
+                    background: rgba(0, 229, 255, 0.14);
+                    color: {COLOR_DOT};
+                    border: 1px solid {COLOR_DOT};
+                    border-radius: 6px;
+                    padding: 4px 10px;
+                    font-weight: 700;
+                    font-size: 12px;
+                }}
+                """
+            )
+        else:
+            self.telex_badge_btn.setText("EN: ASCII")
+            self.telex_badge_btn.setStyleSheet(
+                f"""
+                QPushButton {{
+                    background: {COLOR_BG};
+                    color: {COLOR_MUTED};
+                    border: 1px solid {COLOR_BORDER};
+                    border-radius: 6px;
+                    padding: 4px 10px;
+                    font-weight: 600;
+                    font-size: 12px;
+                }}
+                QPushButton:hover {{
+                    border-color: {COLOR_DOT};
+                    color: {COLOR_DOT};
+                }}
+                """
+            )
 
     def _style_capture_box(self, checked: bool) -> None:
         if checked:
@@ -692,12 +787,12 @@ class MainWindow(QMainWindow):
     def enter_mini_mode(self) -> None:
         """Collapse Full Dashboard into the floating Mini Widget at the screen corner."""
         self.mini_widget.set_capture_state(self.capture_box.isChecked())
+        self.mini_widget.set_telex_state(self.telex_box.isChecked())
         self.mini_widget.update_decoded_text(self.engine.preview)
         self._refresh_overlay()
         screen = self.screen() or QGuiApplication.primaryScreen()
         if screen is not None:
             avail = screen.availableGeometry()
-            # Default position: bottom-right corner with 12px padding
             x = avail.right() + 1 - self.mini_widget.width() - 12
             y = avail.bottom() + 1 - self.mini_widget.height() - 12
             self.mini_widget.move(x, y)
@@ -712,6 +807,13 @@ class MainWindow(QMainWindow):
 
     def _on_mini_capture_toggled(self, checked: bool) -> None:
         self.capture_box.setChecked(checked)
+
+    def _on_mini_telex_toggled(self, checked: bool) -> None:
+        self.telex_box.setChecked(checked)
+
+    def _on_telex_badge_toggled(self, checked: bool) -> None:
+        if self.telex_box.isChecked() != checked:
+            self.telex_box.setChecked(checked)
 
     def copy_preview_text(self) -> None:
         clipboard = QApplication.clipboard()
@@ -745,6 +847,17 @@ class MainWindow(QMainWindow):
         self._refresh_overlay()
         self._save_config()
 
+    def _on_telex(self, checked: bool) -> None:
+        self.engine.telex = checked
+        self.telex_badge_btn.blockSignals(True)
+        self.telex_badge_btn.setChecked(checked)
+        self.telex_badge_btn.blockSignals(False)
+        self._style_telex_badge(checked)
+        self.mini_widget.set_telex_state(checked)
+        self.telex_guide.setVisible(checked)
+        self._refresh_hint()
+        self._save_config()
+
     def _on_inject(self, checked: bool) -> None:
         self.injector.enabled = checked
         self._refresh_hint()
@@ -760,7 +873,10 @@ class MainWindow(QMainWindow):
         if not self.capture_box.isChecked():
             self.hint.setText(HINT_PAUSED)
             return
-        self.hint.setText(HINT_ON if self.injector.enabled else HINT_OFF)
+        if self.injector.enabled:
+            self.hint.setText(HINT_ON_TELEX if self.engine.telex else HINT_ON)
+            return
+        self.hint.setText(HINT_OFF)
 
     def _refresh_overlay(self, now: float | None = None) -> None:
         if now is None:
@@ -769,6 +885,8 @@ class MainWindow(QMainWindow):
         self.buffer_label.setText(buf or "—")
         remaining, ratio = self.engine.commit_progress(now)
         pending = self.engine.pending_char()
+        self.overlay_glyphs.set_sequence(buf)
+        self.morse_chart.set_active_char(pending)
         if buf:
             pretty = format_morse_signal(buf)
             self.overlay_signal_label.setText(
@@ -883,10 +1001,19 @@ class MainWindow(QMainWindow):
             self.audio.play(event)
             self.mini_widget.flash_edge_for_event(event.kind, event.value)
             sent = self.injector.apply(event)
-            if event.kind in {"char", "space", "backspace", "newline", "enter"} and self.injector.enabled and not sent:
+            if (
+                event.kind in {"char", "replace", "space", "backspace", "newline", "enter"}
+                and self.injector.enabled
+                and not sent
+            ):
                 blocked = True
             if event.kind == "char":
                 self.keyboard.flash(event.value)
+                self.error_label.setText("")
+            elif event.kind == "replace":
+                flash_char = event.source_key or (event.value[-1] if event.value else "")
+                if flash_char:
+                    self.keyboard.flash(flash_char)
                 self.error_label.setText("")
             elif event.kind == "space":
                 self.keyboard.flash(" ")
@@ -917,6 +1044,7 @@ class MainWindow(QMainWindow):
                     inject_keys=self.inject_box.isChecked(),
                     always_on_top=self.top_box.isChecked(),
                     uppercase=self.case_box.isChecked(),
+                    telex=self.telex_box.isChecked(),
                     camera_index=self._config.camera_index,
                 ),
             )

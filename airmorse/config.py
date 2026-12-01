@@ -48,6 +48,7 @@ class AppConfig:
     inject_keys: bool = False
     always_on_top: bool = False
     uppercase: bool = True
+    telex: bool = False
     camera_index: int = 0
 
     def clamped(self) -> "AppConfig":
@@ -58,6 +59,7 @@ class AppConfig:
             inject_keys=self.inject_keys if isinstance(self.inject_keys, bool) else False,
             always_on_top=self.always_on_top if isinstance(self.always_on_top, bool) else False,
             uppercase=self.uppercase if isinstance(self.uppercase, bool) else True,
+            telex=self.telex if isinstance(self.telex, bool) else False,
             camera_index=max(0, int(self.camera_index)),
         )
 

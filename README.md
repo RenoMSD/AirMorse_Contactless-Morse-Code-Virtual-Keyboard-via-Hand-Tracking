@@ -9,13 +9,14 @@ Hình từ webcam được xử lý trên máy. Ứng dụng không tải video 
 - Hình webcam và khung xương bàn tay, lật ngang cho dễ nhìn.
 - Ghi nhận chữ tắt khi mới mở. Bật bằng nút hoặc bằng cử chỉ like; tắt bằng nút hoặc like úp xuống.
 - Giải mã Morse quốc tế cho A–Z và 0–9, sau một khoảng dừng.
+- Bộ gõ tiếng Việt **Telex** tích hợp sẵn (`aa→â`, `aw→ă`, `ee→ê`, `oo→ô`, `ow→ơ`, `uw/w→ư`, `uow→ươ`, `dd→đ`, thanh điệu `s/f/r/x/j`, xóa dấu `z` và gõ lặp để hoàn tác).
 - Xuống dòng bằng chuỗi `.-.-` (Shift+Enter). Chụm ngón trỏ và ngón giữa nhấn Enter, nên ô chat sẽ gửi tin.
 - Chữ in hoa hoặc in thường. Chữ số không đổi.
 - Âm báo cho chấm, gạch, ký tự và chuỗi không hợp lệ, nếu máy có loa.
-- Bàn phím ảo, dòng chữ đã giải mã, nút chép và bảng mã Morse.
-- Cửa sổ thu gọn nổi ở góc màn hình, không chiếm tiêu điểm bàn phím.
+- Bàn phím ảo, dòng chữ đã giải mã, nút chép và bảng mã Morse tách biệt màu (chấm xanh cyan, gạch xanh ngọc) không bị dính nét.
+- Cửa sổ thu gọn nổi ở góc màn hình, không chiếm tiêu điểm bàn phím, có nút bật nhanh Telex (`VN`/`EN`).
 - Ghim cửa sổ lên trên và gửi phím sang ứng dụng khác.
-- Lưu ngưỡng, thời gian chờ, kiểu chữ, ghim cửa sổ và gửi phím vào `config.json`.
+- Lưu ngưỡng, thời gian chờ, kiểu chữ, chế độ Telex, ghim cửa sổ và gửi phím vào `config.json`.
 
 ## Yêu cầu
 
@@ -100,6 +101,7 @@ Các mục này nằm trong thẻ **Cài đặt & thiết lập** và được g
 - **Ngưỡng chụm**: độ gần giữa ngón cái và đầu ngón tay. Lớn hơn thì dễ nhận hơn; nhỏ hơn thì phải chụm sát hơn. Phạm vi `0.08–0.40`, mặc định `0.18`.
 - **Thời gian chờ**: thời gian sau dấu cuối trước khi giải mã. Phạm vi `0.5–1.5` giây, mặc định `0.8` giây.
 - **In hoa**: bật thì chữ mới là hoa, tắt thì chữ mới là thường. Chữ đã có không bị đổi, nên có thể trộn hoa và thường. Mặc định là bật.
+- **Gõ tiếng Việt (Telex)**: tự động ghép dấu mũ/móc/đ và thanh điệu tiếng Việt ngay cả khi hiển thị trong ứng dụng lẫn khi gửi phím sang cửa sổ khác. Khi bật chế độ này cùng lúc với gửi phím, nên tắt hoặc chuyển UniKey/EVKey sang chế độ tiếng Anh (`E`) để tránh trùng dấu.
 - **Ghim lên trên**: giữ cửa sổ AirMorse phía trên các cửa sổ khác.
 - **Gửi phím vào cửa sổ khác**: gõ chữ đã giải mã, dấu cách, xuống dòng, Enter và xóa vào cửa sổ đang chọn.
 

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from airmorse.gesture.pinch import ENTER, INDEX_TIP, MIDDLE_TIP, PINKY_TIP, RING_TIP
+from airmorse.gesture.telex import TelexProcessor
 
 TAU_COMMIT_DEFAULT = 0.8
 TAU_COMMIT_MIN = 0.5
@@ -55,10 +56,10 @@ NEWLINE_CODE = ".-.-"
 
 
 def format_morse_signal(sequence: str) -> str:
-    """Format raw '.' and '-' symbols into spaced '·' and '—' for UI display."""
+    """Format raw '.' and '-' symbols into crisp, well-spaced '•' and '–' for UI display."""
     if not sequence:
         return "—"
-    return " ".join("·" if ch == "." else ("—" if ch == "-" else ch) for ch in sequence)
+    return "  ".join("•" if ch == "." else ("–" if ch == "-" else ch) for ch in sequence)
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +68,7 @@ class MorseEvent:
 
     symbol: a dot or dash was stored.
     char: a letter or digit was committed.
+    replace: a Telex transformation replaced trailing character(s) of the current word.
     space: a space was committed.
     newline: a line break was committed; the cursor moves down without submitting.
     enter: the Enter key was committed; chat apps submit the message.
@@ -77,16 +79,37 @@ class MorseEvent:
 
     kind: str
     value: str = ""
+    delete_count: int = 0
+    source_key: str = ""
 
 
 class MorseEngine:
-    def __init__(self, tau_commit: float = TAU_COMMIT_DEFAULT, uppercase: bool = True) -> None:
+    def __init__(
+        self,
+        tau_commit: float = TAU_COMMIT_DEFAULT,
+        uppercase: bool = True,
+        telex: bool = False,
+    ) -> None:
         self.buffer = ""
         self.preview = ""
         self.uppercase = uppercase
+        self._telex_enabled = bool(telex)
+        self._telex = TelexProcessor()
         self._last_symbol_t: float | None = None
         self._tau_commit = TAU_COMMIT_DEFAULT
         self.tau_commit = tau_commit
+
+    @property
+    def telex(self) -> bool:
+        return self._telex_enabled
+
+    @telex.setter
+    def telex(self, enabled: bool) -> None:
+        self._telex_enabled = bool(enabled)
+        if self._telex_enabled:
+            self._telex.sync_from_preview(self.preview)
+        else:
+            self._telex.reset()
 
     @property
     def tau_commit(self) -> float:
@@ -156,12 +179,30 @@ class MorseEngine:
             return []
         if sequence == NEWLINE_CODE:
             self.preview += "\n"
+            self._telex.reset()
             return [MorseEvent("newline", "\n")]
         character = MORSE.get(sequence)
         if character is None:
             return [MorseEvent("error", sequence)]
         if character.isalpha() and not self.uppercase:
             character = character.lower()
+        if self._telex_enabled:
+            if not self.preview.endswith(self._telex.word):
+                self._telex.sync_from_preview(self.preview)
+            diff = self._telex.feed(character)
+            if diff.delete_count:
+                self.preview = self.preview[: -diff.delete_count]
+            self.preview += diff.insert_text
+            if diff.transformed:
+                return [
+                    MorseEvent(
+                        "replace",
+                        diff.insert_text,
+                        delete_count=diff.delete_count,
+                        source_key=character.upper(),
+                    )
+                ]
+            return [MorseEvent("char", diff.insert_text)]
         self.preview += character
         return [MorseEvent("char", character)]
 
@@ -172,6 +213,7 @@ class MorseEngine:
             if events and events[-1].kind in {"error", "newline"}:
                 return events
         self.preview += " "
+        self._telex.reset()
         events.append(MorseEvent("space", " "))
         return events
 
@@ -182,6 +224,7 @@ class MorseEngine:
             if events and events[-1].kind == "error":
                 return events
         self.preview += "\n"
+        self._telex.reset()
         events.append(MorseEvent("enter", "\n"))
         return events
 
@@ -194,4 +237,6 @@ class MorseEngine:
         removed = self.preview[-1] if self.preview else ""
         if self.preview:
             self.preview = self.preview[:-1]
+        if self._telex_enabled:
+            self._telex.sync_from_preview(self.preview)
         return [MorseEvent("backspace", removed)]

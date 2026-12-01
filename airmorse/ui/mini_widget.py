@@ -1,13 +1,12 @@
-"""Mini Floating HUD Widget with expandable Morse drawer, edge flash, snapping, and dynamic opacity."""
+"""Mini Floating HUD Widget with expandable Morse drawer, Telex toggle, edge flash, snapping, and dynamic opacity."""
 
 from __future__ import annotations
 
 from PyQt6.QtCore import QPoint, QRect, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPen, QPixmap
+from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -16,25 +15,25 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from airmorse.gesture.morse import CHAR_TO_MORSE, format_morse_signal
+from airmorse.gesture.morse import format_morse_signal
 from airmorse.gesture.pinch import ENTER, INDEX_TIP, MIDDLE_TIP, PINKY_TIP, RING_TIP, THUMB_TIP
+from airmorse.ui.morse_widgets import (
+    COLOR_BG,
+    COLOR_BORDER,
+    COLOR_CARD,
+    COLOR_DASH,
+    COLOR_DELETE,
+    COLOR_DOT,
+    COLOR_ENTER,
+    COLOR_MUTED,
+    COLOR_TEXT,
+    MorseChartWidget,
+    MorseGlyphStrip,
+)
 
-# Cyber Minimalist / Sleek Dark Palette
-COLOR_BG = "#0E121A"
-COLOR_CARD = "#181E29"
-COLOR_BORDER = "#263043"
-COLOR_TEXT = "#FFFFFF"
-COLOR_MUTED = "#8A99AD"
-
-# Signal Palette
-COLOR_DOT = "#00E5FF"     # Cyan neon (Index - Dot)
-COLOR_DASH = "#00E676"    # Mint neon (Middle - Dash / Active)
-COLOR_ENTER = "#7C4DFF"   # Purple (Enter / Space)
-COLOR_DELETE = "#FF5252"  # Coral Red (Pinky - Delete / Error)
-
-MINI_WIDTH = 340
-MINI_HEIGHT_COLLAPSED = 160
-MINI_HEIGHT_EXPANDED = 330
+MINI_WIDTH = 380
+MINI_HEIGHT_COLLAPSED = 172
+MINI_HEIGHT_EXPANDED = 368
 SNAP_MARGIN = 20
 
 IDLE_OPACITY = 0.75
@@ -79,8 +78,6 @@ def compute_snap_position(
     near_top = top_dist <= margin or y < screen_rect.top()
     near_bottom = bottom_dist <= margin or (y + h) > (screen_rect.bottom() + 1)
 
-    # If near any edge, snap to the closest horizontal and/or vertical edge
-    # If near any edge at all, snap to the nearest corner when close to an edge
     if near_left:
         x = screen_rect.left() + corner_padding
     elif near_right:
@@ -91,8 +88,6 @@ def compute_snap_position(
     elif near_bottom:
         y = screen_rect.bottom() + 1 - h - corner_padding
 
-    # If user dragged near left/right edge, also snap to nearest top/bottom corner if within 80px,
-    # or if dragged near top/bottom edge, snap to nearest left/right corner if within 80px
     if (near_left or near_right) and not (near_top or near_bottom):
         if top_dist <= 80:
             y = screen_rect.top() + corner_padding
@@ -138,41 +133,18 @@ class CommitDelayBar(QWidget):
         painter.end()
 
 
-def _build_mini_morse_grid() -> QWidget:
-    """Compact 5-column Morse reference table for the Mini Widget drawer."""
-    container = QWidget()
-    grid = QGridLayout(container)
-    grid.setContentsMargins(4, 2, 4, 2)
-    grid.setHorizontalSpacing(6)
-    grid.setVerticalSpacing(1)
-
-    chars = [chr(c) for c in range(ord("A"), ord("Z") + 1)] + [str(d) for d in range(10)]
-    cols = 5
-    rows = (len(chars) + cols - 1) // cols  # 8 rows for 36 items
-    font = QFont("Consolas", 8)
-    for idx, ch in enumerate(chars):
-        r = idx % rows
-        c = idx // rows
-        raw = CHAR_TO_MORSE[ch]
-        pretty = "".join("·" if s == "." else "—" for s in raw)
-        lbl = QLabel(f"<b style='color:#FFFFFF'>{ch}</b> <span style='color:#00E5FF'>{pretty}</span>")
-        lbl.setFont(font)
-        lbl.setTextFormat(Qt.TextFormat.RichText)
-        lbl.setStyleSheet("background: transparent;")
-        grid.addWidget(lbl, r, c)
-    return container
-
-
 class MiniWidget(QWidget):
-    """Floating HUD Mini Widget (340x160 collapsed, 340x330 expanded)."""
+    """Floating HUD Mini Widget (360x166 collapsed, 360x360 expanded)."""
 
     expand_requested = pyqtSignal()
     capture_toggled = pyqtSignal(bool)
+    telex_toggled = pyqtSignal(bool)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._expanded = False
         self._capture_active = False
+        self._telex_active = False
         self._hand_present = False
         self._hovered = False
         self._drag_offset: QPoint | None = None
@@ -215,15 +187,22 @@ class MiniWidget(QWidget):
         root.setContentsMargins(8, 6, 8, 6)
         root.setSpacing(4)
 
-        # 1. Title Bar: [::] AirMorse Mini   [● Live] [ ⤢ Phóng to]
+        # 1. Title Bar: [::] AirMorse Mini   [VN/EN] [● Live] [⤢ Phóng to]
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
-        header.setSpacing(6)
+        header.setSpacing(5)
 
-        self.drag_handle = QLabel("[::] AirMorse Mini")
+        self.drag_handle = QLabel("[::] AirMorse")
         self.drag_handle.setStyleSheet(
             f"color: {COLOR_TEXT}; font-weight: 600; font-size: 12px; background: transparent;"
         )
+
+        self.telex_btn = QPushButton("EN")
+        self.telex_btn.setCheckable(True)
+        self.telex_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.telex_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.telex_btn.setToolTip("Bật/Tắt gõ tiếng Việt (Telex)")
+        self.telex_btn.clicked.connect(self._on_telex_clicked)
 
         self.live_btn = QPushButton("○ Tạm dừng")
         self.live_btn.setCheckable(True)
@@ -254,17 +233,18 @@ class MiniWidget(QWidget):
 
         header.addWidget(self.drag_handle)
         header.addStretch(1)
+        header.addWidget(self.telex_btn)
         header.addWidget(self.live_btn)
         header.addWidget(self.expand_btn)
         root.addLayout(header)
 
-        # 2. Middle Row: Camera Mini (96x68 or 120x90 scaled) + Live Signal Info
+        # 2. Middle Row: Camera Mini + Live Signal Info (with crisp visual glyphs)
         mid = QHBoxLayout()
         mid.setContentsMargins(0, 0, 0, 0)
         mid.setSpacing(8)
 
         self.video_label = QLabel("CAMERA\nMINI")
-        self.video_label.setFixedSize(104, 72)
+        self.video_label.setFixedSize(104, 76)
         self.video_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.video_label.setStyleSheet(
             f"""
@@ -287,6 +267,14 @@ class MiniWidget(QWidget):
             f"color: {COLOR_TEXT}; font-family: Consolas, monospace; font-size: 12px; font-weight: 600; background: transparent;"
         )
 
+        self.signal_glyphs = MorseGlyphStrip(
+            "",
+            dot_diameter=5.5,
+            dash_width=12.0,
+            dash_height=4.0,
+            gap=5.0,
+        )
+
         self.pinch_label = QLabel("Chụm: —")
         self.pinch_label.setStyleSheet(
             f"color: {COLOR_MUTED}; font-size: 11px; background: transparent;"
@@ -300,6 +288,7 @@ class MiniWidget(QWidget):
         self.commit_bar = CommitDelayBar()
 
         sig_col.addWidget(self.signal_label)
+        sig_col.addWidget(self.signal_glyphs)
         sig_col.addWidget(self.pinch_label)
         sig_col.addWidget(self.wait_label)
         sig_col.addWidget(self.commit_bar)
@@ -384,21 +373,22 @@ class MiniWidget(QWidget):
         drawer_header.addStretch(1)
         drawer_header.addWidget(self.collapse_drawer_btn)
 
+        self.morse_chart = MorseChartWidget(columns=4, compact=True)
         drawer_layout.addLayout(drawer_header)
-        drawer_layout.addWidget(_build_mini_morse_grid())
+        drawer_layout.addWidget(self.morse_chart)
         self.morse_drawer.setVisible(False)
         root.addWidget(self.morse_drawer)
 
-        # 5. Footer Bar: [·]Trỏ  [—]Giữa  [␣]Áp út  [⌫]Út | [ ▾ Mở bảng mã ]
+        # 5. Footer Bar: [•]Trỏ  [–]Giữa  [␣]Áp út  [⌫]Út | [▾ Mở bảng mã]
         footer = QHBoxLayout()
         footer.setContentsMargins(0, 0, 0, 0)
         footer.setSpacing(4)
 
         self.legend_label = QLabel(
-            f"<span style='color:{COLOR_DOT}'>[·]</span>Trỏ "
-            f"<span style='color:{COLOR_DASH}'>[—]</span>Giữa "
-            f"<span style='color:{COLOR_ENTER}'>[␣]</span>Áp út "
-            f"<span style='color:{COLOR_DELETE}'>[⌫]</span>Út"
+            f"<span style='color:{COLOR_DOT}; font-weight:700;'>[•]</span>Trỏ&nbsp;&nbsp;"
+            f"<span style='color:{COLOR_DASH}; font-weight:700;'>[–]</span>Giữa&nbsp;&nbsp;"
+            f"<span style='color:{COLOR_ENTER}; font-weight:700;'>[␣]</span>Áp út&nbsp;&nbsp;"
+            f"<span style='color:{COLOR_DELETE}; font-weight:700;'>[⌫]</span>Út"
         )
         self.legend_label.setTextFormat(Qt.TextFormat.RichText)
         self.legend_label.setStyleSheet(f"color: {COLOR_MUTED}; font-size: 10px; background: transparent;")
@@ -430,10 +420,15 @@ class MiniWidget(QWidget):
         root.addLayout(footer)
 
         self._update_live_badge()
+        self._update_telex_badge()
 
     def _on_live_clicked(self, checked: bool) -> None:
         self.set_capture_state(checked)
         self.capture_toggled.emit(checked)
+
+    def _on_telex_clicked(self, checked: bool) -> None:
+        self.set_telex_state(checked)
+        self.telex_toggled.emit(checked)
 
     def set_capture_state(self, active: bool) -> None:
         self._capture_active = bool(active)
@@ -441,6 +436,45 @@ class MiniWidget(QWidget):
         self.live_btn.setChecked(self._capture_active)
         self.live_btn.blockSignals(False)
         self._update_live_badge()
+
+    def set_telex_state(self, active: bool) -> None:
+        self._telex_active = bool(active)
+        self.telex_btn.blockSignals(True)
+        self.telex_btn.setChecked(self._telex_active)
+        self.telex_btn.blockSignals(False)
+        self._update_telex_badge()
+
+    def _update_telex_badge(self) -> None:
+        if self._telex_active:
+            self.telex_btn.setText("VN")
+            self.telex_btn.setStyleSheet(
+                f"""
+                QPushButton {{
+                    background: rgba(0, 229, 255, 0.16);
+                    color: {COLOR_DOT};
+                    border: 1px solid {COLOR_DOT};
+                    border-radius: 4px;
+                    padding: 1px 6px;
+                    font-size: 11px;
+                    font-weight: 700;
+                }}
+                """
+            )
+        else:
+            self.telex_btn.setText("EN")
+            self.telex_btn.setStyleSheet(
+                f"""
+                QPushButton {{
+                    background: {COLOR_CARD};
+                    color: {COLOR_MUTED};
+                    border: 1px solid {COLOR_BORDER};
+                    border-radius: 4px;
+                    padding: 1px 6px;
+                    font-size: 11px;
+                    font-weight: 600;
+                }}
+                """
+            )
 
     def _update_live_badge(self) -> None:
         if self._capture_active:
@@ -494,6 +528,8 @@ class MiniWidget(QWidget):
         remaining_sec: float,
         progress_ratio: float,
     ) -> None:
+        self.signal_glyphs.set_sequence(buffer)
+        self.morse_chart.set_active_char(pending_char)
         if buffer:
             formatted = format_morse_signal(buffer)
             target = pending_char or "?"
@@ -511,16 +547,20 @@ class MiniWidget(QWidget):
         if highlight_finger in PINCH_DESCRIPTIONS:
             desc, color = PINCH_DESCRIPTIONS[highlight_finger]
             self.pinch_label.setText(f"Chụm:     {desc}")
-            self.pinch_label.setStyleSheet(f"color: {color}; font-size: 11px; font-weight: 600; background: transparent;")
+            self.pinch_label.setStyleSheet(
+                f"color: {color}; font-size: 11px; font-weight: 600; background: transparent;"
+            )
         else:
             self.pinch_label.setText("Chụm:     —")
-            self.pinch_label.setStyleSheet(f"color: {COLOR_MUTED}; font-size: 11px; background: transparent;")
+            self.pinch_label.setStyleSheet(
+                f"color: {COLOR_MUTED}; font-size: 11px; background: transparent;"
+            )
 
     def update_decoded_text(self, text: str) -> None:
         self._raw_text = text
         single_line = text.replace("\n", "↵ ")
-        if len(single_line) > 22:
-            single_line = "…" + single_line[-21:]
+        if len(single_line) > 24:
+            single_line = "…" + single_line[-23:]
         self.text_label.setText(f"Văn bản: {single_line}|")
 
     def copy_text(self) -> None:
@@ -557,7 +597,7 @@ class MiniWidget(QWidget):
         """Flash the outer border of the Mini Widget based on the gesture signal."""
         if kind == "symbol":
             color = COLOR_DOT if value == "." else COLOR_DASH
-        elif kind == "char":
+        elif kind in {"char", "replace"}:
             color = COLOR_DASH
         elif kind in {"space", "newline", "enter"}:
             color = COLOR_ENTER
