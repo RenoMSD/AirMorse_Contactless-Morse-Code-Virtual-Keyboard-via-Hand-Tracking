@@ -1,6 +1,8 @@
-"""Thumbs-up starts capture. Thumbs-down stops it."""
+"""Thumbs-up starts capture. Thumbs-down stops it. A closed fist is Enter."""
 
 import numpy as np
+
+from airmorse.gesture.pinch import ENTER
 
 WRIST = 0
 THUMB_MCP = 2
@@ -17,6 +19,7 @@ PINKY_TIP = 20
 # Not landmarks. The camera thread emits these once a pose has been held.
 THUMB_UP = -2
 THUMB_DOWN = -3
+FIST = ENTER
 
 HOLD_S = 0.35
 CURLED_FINGERS = (
@@ -28,7 +31,12 @@ CURLED_FINGERS = (
 
 
 def classify_thumb(points) -> int | None:
-    """Return a like or an upside-down like when the other fingers are folded."""
+    """Return a like, an upside-down like, or a closed fist (Enter).
+
+    All three need the four fingers folded. A like has the thumb stretched
+    up or down; a fist has every fingertip pulled in closer to the wrist than
+    its knuckle and the thumb tucked, not stretched.
+    """
     pts = np.asarray(points, dtype=np.float64)
     if pts.ndim != 2 or pts.shape[0] < 21 or pts.shape[1] < 2:
         return None
@@ -44,10 +52,13 @@ def classify_thumb(points) -> int | None:
     for tip, knuckle in CURLED_FINGERS:
         if span(knuckle, tip) > 0.85 * scale:
             return None
-    if span(INDEX_MCP, THUMB_TIP) < 0.55 * scale:
-        return None
-    if span(THUMB_MCP, THUMB_TIP) < 0.45 * scale:
-        return None
+    thumb_stretched = (
+        span(INDEX_MCP, THUMB_TIP) >= 0.55 * scale
+        and span(THUMB_MCP, THUMB_TIP) >= 0.45 * scale
+    )
+    if not thumb_stretched:
+        tight = all(span(WRIST, tip) < span(WRIST, knuckle) for tip, knuckle in CURLED_FINGERS)
+        return FIST if tight else None
 
     vertical = (float(pts[THUMB_TIP, 1]) - float(wrist[1])) / scale
     above_fist = all(float(pts[THUMB_TIP, 1]) < float(pts[tip, 1]) for tip, _ in CURLED_FINGERS)

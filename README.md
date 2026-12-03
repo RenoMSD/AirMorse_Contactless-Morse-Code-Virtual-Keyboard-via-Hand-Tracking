@@ -1,6 +1,6 @@
 # AirMorse
 
-AirMorse là bàn phím Morse không chạm. Webcam và MediaPipe theo dõi bàn tay; bạn chụm ngón tay với ngón cái để nhập dấu chấm, dấu gạch, khoảng trắng, xóa, xuống dòng hoặc nhấn Enter. Chữ hiện trong ứng dụng. Khi bật gửi phím, ký tự đã giải mã được gõ vào cửa sổ đang chọn.
+AirMorse là bàn phím Morse không chạm. Webcam và MediaPipe theo dõi bàn tay; bạn chụm ngón tay với ngón cái để nhập dấu chấm, dấu gạch, khoảng trắng, xóa, xuống dòng, và nắm cả bàn tay để nhấn Enter. Chữ hiện trong ứng dụng. Khi bật gửi phím, ký tự đã giải mã được gõ vào cửa sổ đang chọn.
 
 Hình từ webcam được xử lý trên máy. Ứng dụng không tải video lên mạng. Internet chỉ dùng để tải lại mô hình bàn tay nếu tệp cục bộ bị thiếu.
 
@@ -10,7 +10,7 @@ Hình từ webcam được xử lý trên máy. Ứng dụng không tải video 
 - Ghi nhận chữ tắt khi mới mở. Bật bằng nút hoặc bằng cử chỉ like; tắt bằng nút hoặc like úp xuống.
 - Giải mã Morse quốc tế cho A–Z và 0–9, sau một khoảng dừng.
 - Bộ gõ tiếng Việt **Telex** tích hợp sẵn (`aa→â`, `aw→ă`, `ee→ê`, `oo→ô`, `ow→ơ`, `uw/w→ư`, `uow→ươ`, `dd→đ`, thanh điệu `s/f/r/x/j`, xóa dấu `z` và gõ lặp để hoàn tác).
-- Xuống dòng bằng chuỗi `.-.-` (Shift+Enter). Chụm ngón trỏ và ngón giữa nhấn Enter, nên ô chat sẽ gửi tin.
+- Xuống dòng bằng chuỗi `.-.-` (Shift+Enter). Nắm cả bàn tay (giữ khoảng 0,35 giây) để nhấn Enter, nên ô chat sẽ gửi tin.
 - Chữ in hoa hoặc in thường. Chữ số không đổi.
 - Âm báo cho chấm, gạch, ký tự và chuỗi không hợp lệ, nếu máy có loa.
 - Bàn phím ảo, dòng chữ đã giải mã, nút chép và bảng mã Morse tách biệt màu (chấm xanh cyan, gạch xanh ngọc) không bị dính nét.
@@ -75,7 +75,7 @@ Cài đặt được lưu trong `%APPDATA%\AirMorse\config.json`. Bản cũ lưu
    | Ngón cái úp xuống, bốn ngón nắm lại, giữ khoảng một nhịp | Tắt ghi nhận |
    | Ngón trỏ | Chấm (`.`) |
    | Ngón giữa | Gạch (`-`) |
-   | Ngón trỏ và ngón giữa cùng lúc | Enter (gửi tin trong ô chat) |
+   | Nắm cả bàn tay, ngón cái gập vào (giữ ~0,35 giây) | Enter (gửi tin trong ô chat) |
    | Ngón áp út | Dấu cách |
    | Ngón út | Xóa |
 
@@ -86,7 +86,7 @@ Cài đặt được lưu trong `%APPDATA%\AirMorse\config.json`. Bản cũ lưu
 
 Ví dụ chữ **S** là ba lần ngón trỏ (`...`). Chữ **O** là ba lần ngón giữa (`---`). Lặp lại để được **SOS**.
 
-Dấu cách giải mã chuỗi đang nhập trước, rồi mới thêm dấu cách. Enter cũng giải mã chuỗi đang nhập trước, rồi nhấn phím Enter. Trong Messenger, Zalo, Discord hay ChatGPT, phím Enter sẽ gửi tin. Muốn xuống dòng trong các ô đó thì dùng `.-.-`, không dùng cử chỉ hai ngón. Chuỗi không có trong bảng thì báo lỗi và không thêm cách, xuống dòng hay Enter. Xóa bỏ dấu cuối nếu chữ chưa xong; nếu không còn dấu nào, xóa ký tự cuối của dòng đã giải mã. Tắt ghi nhận giữ chữ đã có và bỏ dấu đang nhập dở.
+Dấu cách giải mã chuỗi đang nhập trước, rồi mới thêm dấu cách. Enter cũng giải mã chuỗi đang nhập trước, rồi nhấn phím Enter. Trong Messenger, Zalo, Discord hay ChatGPT, phím Enter sẽ gửi tin. Muốn xuống dòng trong các ô đó thì dùng `.-.-`, không nắm tay. Chuỗi không có trong bảng thì báo lỗi và không thêm cách, xuống dòng hay Enter. Xóa bỏ dấu cuối nếu chữ chưa xong; nếu không còn dấu nào, xóa ký tự cuối của dòng đã giải mã. Tắt ghi nhận giữ chữ đã có và bỏ dấu đang nhập dở.
 
 ## Cửa sổ thu gọn
 
@@ -147,7 +147,7 @@ Muốn phát hành bản mới thì tăng `__version__` trong `airmorse/__init__
 - **Không có hình**: cắm webcam, cấp quyền camera cho ứng dụng desktop, đóng Zoom, Teams hoặc trình duyệt đang giữ camera. Mặc định là camera `0`.
 - **Không nhận chụm**: đưa cả bàn tay vào hình, tăng sáng, kéo **Ngưỡng chụm** lên. Ngưỡng cao dễ nhận nhầm.
 - **Like không bật ghi nhận**: nắm bốn ngón lại, giơ ngón cái thẳng lên hoặc úp thẳng xuống, và giữ khoảng một nhịp. Bàn tay xòe hoặc chỉ chạm ngón trỏ không tính là like.
-- **Chat bị gửi nhầm khi muốn xuống dòng**: dùng `.-.-`, không chụm ngón trỏ với ngón giữa. Cử chỉ hai ngón là phím Enter.
+- **Chat bị gửi nhầm khi muốn xuống dòng**: dùng `.-.-`, không nắm tay. Nắm tay là phím Enter.
 - **Không nghe tiếng**: kiểm tra loa. Chữ vẫn hiện khi không có âm thanh.
 - **Không gõ sang ứng dụng khác**: bật **Gửi phím vào cửa sổ khác** và chọn cửa sổ đích. Chỉ chữ đã giải mã, cách, xuống dòng, Enter và xóa được gửi.
 - **Không tải được mô hình**: kiểm tra `airmorse/models/hand_landmarker.task`. Cần tải lại thì nối Internet và chạy lại.

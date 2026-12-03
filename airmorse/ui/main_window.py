@@ -256,7 +256,7 @@ def _gesture_guide_card() -> QFrame:
         ("[👎]", COLOR_MUTED, "Dislike: Tắt ghi"),
         ("[•]", COLOR_DOT, "Trỏ: Chấm (Dot)"),
         ("[–]", COLOR_DASH, "Giữa: Gạch (Dash)"),
-        ("[↲]", COLOR_ENTER, "Trỏ+Giữa: Enter (gửi)"),
+        ("[✊]", COLOR_ENTER, "Nắm tay: Enter (gửi)"),
         ("[␣]", COLOR_ENTER, "Áp út: Dấu cách"),
         ("[⌫]", COLOR_DELETE, "Út: Xóa ký tự"),
         ("[• – • –]", COLOR_ENTER, "Chuỗi AA: Xuống dòng"),
@@ -282,9 +282,7 @@ def _format_distances(distances: dict[int, float], highlight: int | None) -> str
     for finger_id in TIP_IDS:
         if finger_id not in distances:
             continue
-        marked = finger_id == highlight or (
-            highlight == ENTER and finger_id in (INDEX_TIP, MIDDLE_TIP)
-        )
+        marked = finger_id == highlight or highlight == ENTER
         mark = " *" if marked else ""
         parts.append(f"{FINGER_LABELS[finger_id]} {distances[finger_id]:.2f}{mark}")
     return "  ".join(parts)

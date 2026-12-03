@@ -1,6 +1,7 @@
 import numpy as np
 
-from airmorse.gesture.thumb import THUMB_DOWN, THUMB_UP, ThumbGesture, classify_thumb
+from airmorse.gesture.pinch import ENTER
+from airmorse.gesture.thumb import FIST, THUMB_DOWN, THUMB_UP, ThumbGesture, classify_thumb
 from tests.support import synthetic_hand
 
 
@@ -27,6 +28,25 @@ def test_thumbs_up_and_down_are_distinct_from_an_open_hand():
     opened[8] = (0.20, 0.10)
     opened[12] = (0.50, 0.05)
     assert classify_thumb(opened) is None
+
+
+def _fist() -> np.ndarray:
+    points = _like("up")
+    # Thumb tucked across the folded index and middle fingers.
+    points[3] = (0.40, 0.46)
+    points[4] = (0.46, 0.46)
+    return points
+
+
+def test_closed_fist_is_enter():
+    assert classify_thumb(_fist()) == FIST == ENTER
+
+
+def test_loosely_curled_hand_is_not_a_fist():
+    loose = _fist()
+    # Index tip curled but still farther from the wrist than its knuckle.
+    loose[8] = (0.42, 0.36)
+    assert classify_thumb(loose) is None
 
 
 def test_a_pinch_is_not_a_like():

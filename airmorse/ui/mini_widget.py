@@ -44,7 +44,7 @@ PINCH_DESCRIPTIONS: dict[int, tuple[str, str]] = {
     MIDDLE_TIP: ("Giữa + Cái (Gạch)", COLOR_DASH),
     RING_TIP: ("Áp út + Cái (Cách)", COLOR_ENTER),
     PINKY_TIP: ("Út + Cái (Xóa)", COLOR_DELETE),
-    ENTER: ("Trỏ + Giữa (Enter/Gửi)", COLOR_ENTER),
+    ENTER: ("Nắm tay (Enter/Gửi)", COLOR_ENTER),
     THUMB_TIP: ("Ngón cái (Bật/Tắt)", COLOR_DASH),
 }
 

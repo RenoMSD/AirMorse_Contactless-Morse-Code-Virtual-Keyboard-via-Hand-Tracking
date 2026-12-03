@@ -38,9 +38,9 @@ def test_single_finger_wins():
     assert result.finger == 8
 
 
-def test_index_and_middle_together_are_enter():
+def test_index_and_middle_together_are_ambiguous_not_enter():
     both = synthetic_hand(distances={8: 0.10, 12: 0.12, 16: 0.55, 20: 0.55})
-    assert classify_pinch(both).finger == ENTER
+    assert classify_pinch(both).finger is None
 
 
 def test_a_clear_index_pinch_still_beats_a_looser_middle():

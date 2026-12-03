@@ -14,7 +14,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 
 from airmorse.config import SharedSettings
 from airmorse.gesture.fsm import GestureFSM
-from airmorse.gesture.pinch import THUMB_TIP, classify_pinch
+from airmorse.gesture.pinch import ENTER, THUMB_TIP, classify_pinch
 from airmorse.gesture.thumb import ThumbGesture, classify_thumb
 from airmorse.vision.frames import FramePacket, LatestFrame
 from airmorse.vision.hands import landmarks_to_frame, letterbox_rgb
@@ -173,17 +173,22 @@ class CameraWorker(QThread):
                 fsm.tau_pinch = tau
                 pinch = classify_pinch(points, tau, delta) if points is not None else None
                 now = time.monotonic()
-                token = fsm.update(pinch, now)
-                thumb = thumb_gesture.update(
-                    classify_thumb(points) if points is not None else None,
-                    now,
-                )
+                pose = classify_thumb(points) if points is not None else None
+                # A folded hand (fist or like) can put the thumb near a fingertip;
+                # never read that as a pinch.
+                token = fsm.update(pinch if pose is None else None, now)
+                thumb = thumb_gesture.update(pose, now)
                 tokens = []
                 if thumb is not None:
                     tokens.append((thumb, now))
                 if token is not None:
                     tokens.append((token, now))
-                highlight = THUMB_TIP if thumb_gesture.pose is not None else fsm.active_finger
+                if thumb_gesture.pose == ENTER:
+                    highlight = ENTER
+                elif thumb_gesture.pose is not None:
+                    highlight = THUMB_TIP
+                else:
+                    highlight = fsm.active_finger
                 if points is not None:
                     draw_hand(rgb, points, highlight)
                 self._emit(
