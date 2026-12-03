@@ -79,6 +79,11 @@ class ThumbGesture:
         self._since: float | None = None
         self._emitted = False
 
+    @property
+    def since(self) -> float | None:
+        """When the current pose was first seen."""
+        return self._since
+
     def update(self, pose: int | None, now: float) -> int | None:
         if pose != self.pose:
             self.pose = pose

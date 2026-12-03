@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from airmorse.gesture.hand import DROP_SYMBOL
 from airmorse.gesture.pinch import ENTER, INDEX_TIP, MIDDLE_TIP, PINKY_TIP, RING_TIP
 from airmorse.gesture.telex import TelexProcessor
 
@@ -152,6 +153,9 @@ class MorseEngine:
             return self._backspace(now)
         if finger == ENTER:
             return self._enter()
+        if finger == DROP_SYMBOL:
+            # Only an uncommitted dot or dash; never delete typed text.
+            return self._backspace(now) if self.buffer else []
         return []
 
     def poll(self, now: float) -> list[MorseEvent]:
